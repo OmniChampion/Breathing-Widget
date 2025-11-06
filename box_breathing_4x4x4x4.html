@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Breathing 4-4-4-4 — Refill Daily</title>
+<style>
+  :root{
+    --bg:#0f172a;        /* slate-900 */
+    --fg:#e5e7eb;        /* gray-200 */
+    --accent:#6366f1;    /* indigo-500 */
+    --muted:#94a3b8;     /* slate-400 */
+    --success:#22c55e;   /* green-500 */
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial,sans-serif}
+  .wrap{min-height:100%;display:grid;place-items:center;padding:24px}
+  .card{width:min(480px,92vw);background:rgba(255,255,255,0.06);backdrop-filter:saturate(140%) blur(8px);
+        border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:24px 24px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  h1{font-size:1.25rem;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:.95rem;margin:0 0 16px}
+  .circle {
+    width:260px;height:260px;border-radius:50%;margin:18px auto 10px;
+    display:grid;place-items:center;position:relative;background:radial-gradient(ellipse at center, rgba(99,102,241,.15), rgba(99,102,241,.06));
+    border:1px solid rgba(99,102,241,.35);
+    box-shadow:inset 0 0 40px rgba(99,102,241,.25), 0 8px 30px rgba(0,0,0,.35);
+  }
+  .pulse {
+    position:absolute;inset:0;border-radius:50%;
+    box-shadow:0 0 0 3px rgba(99,102,241,.25);
+    animation:pulse 4s linear infinite;
+    pointer-events:none;
+  }
+  @keyframes pulse {
+    0%{transform:scale(1);opacity:.8}
+    50%{transform:scale(1.06);opacity:.4}
+    100%{transform:scale(1);opacity:.8}
+  }
+  .cue{font-size:1.35rem;letter-spacing:.5px;margin-top:6px;text-align:center}
+  .count{font-variant-numeric:tabular-nums; font-size:3.25rem; line-height:1; margin:0; }
+  .phase{margin-top:4px;color:var(--muted)}
+  .controls{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  button{
+    background:transparent;color:var(--fg);border:1px solid rgba(229,231,235,.25);
+    border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer
+  }
+  button:hover{border-color:rgba(229,231,235,.5)}
+  .primary{background:var(--accent);border-color:var(--accent);color:white}
+  .small{font-size:.9rem;padding:8px 12px}
+  .row{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:8px;color:var(--muted)}
+  input[type=range]{width:160px}
+  .meter{height:6px;background:rgba(99,102,241,.3);border-radius:8px;overflow:hidden;margin:8px auto;width:80%}
+  .bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--success));transition:width .2s}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .footer{margin-top:12px;color:var(--muted);text-align:center;font-size:.85rem}
+  a{color:#a5b4fc}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card" role="region" aria-labelledby="title">
+    <h1 id="title">Box Breathing — 4 • 4 • 4 • 4</h1>
+    <p class="sub">Inhale 4s • Hold 4s • Exhale 4s • Hold 4s — 4 rounds. You can change the seconds and rounds below.</p>
+
+    <div class="circle" aria-live="polite" aria-atomic="true">
+      <div class="pulse"></div>
+      <p class="count" id="count">4</p>
+      <div class="cue" id="cue">Inhale</div>
+      <div class="phase" id="round">Round 1 / 4</div>
+    </div>
+
+    <div class="meter" aria-hidden="true"><div class="bar" id="bar"></div></div>
+
+    <div class="row">
+      <label for="sec">Seconds/phase:</label>
+      <input id="sec" type="range" min="3" max="8" step="1" value="4" />
+      <span id="secVal">4s</span>
+    </div>
+    <div class="row">
+      <label for="reps">Rounds:</label>
+      <input id="reps" type="range" min="2" max="8" step="1" value="4" />
+      <span id="repsVal">4</span>
+    </div>
+
+    <div class="controls">
+      <button class="primary" id="start">Start</button>
+      <button id="pause">Pause</button>
+      <button id="reset" class="small">Reset</button>
+      <button id="beep" class="small">Sound: Off</button>
+    </div>
+
+    <p class="footer">Tip: try **4 rounds** first. When done, write your <strong>Relief Score (0–10)</strong>. <br/>
+      Embed this widget on your page or link it from Instagram Stories.
+    </p>
+  </section>
+</div>
+
+<!-- tiny beep -->
+<audio id="tone" preload="auto">
+  <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYAAAAAAABkYXRhAAA=" type="audio/wav">
+</audio>
+
+<script>
+(function(){
+  const phases = ["Inhale","Hold","Exhale","Hold"];
+  let seconds = 4, rounds = 4, currentRound = 1, phaseIndex = 0, t = null, left = seconds;
+  let running = false, paused = false, playedOnce = false, soundOn = false;
+
+  const sec = document.getElementById('sec');
+  const reps = document.getElementById('reps');
+  const secVal = document.getElementById('secVal');
+  const repsVal = document.getElementById('repsVal');
+  const count = document.getElementById('count');
+  const cue = document.getElementById('cue');
+  const roundEl = document.getElementById('round');
+  const bar = document.getElementById('bar');
+  const startBtn = document.getElementById('start');
+  const pauseBtn = document.getElementById('pause');
+  const resetBtn = document.getElementById('reset');
+  const beepBtn = document.getElementById('beep');
+  const tone = document.getElementById('tone');
+
+  function updateUI(){
+    count.textContent = left;
+    cue.textContent = phases[phaseIndex];
+    roundEl.textContent = `Round ${currentRound} / ${rounds}`;
+    const totalPhases = rounds*4;
+    const completedPhases = (currentRound-1)*4 + phaseIndex;
+    const progress = (completedPhases + (seconds-left)/seconds) / totalPhases;
+    bar.style.width = (progress*100).toFixed(1)+'%';
+  }
+
+  function nextPhase(){
+    if(soundOn){ try{ tone.currentTime = 0; tone.play().catch(()=>{});}catch(e){} }
+    phaseIndex++;
+    if(phaseIndex>3){ phaseIndex = 0; currentRound++; }
+    if(currentRound>rounds){ stop(); return; }
+    left = seconds;
+    updateUI();
+  }
+
+  function tick(){
+    if(!running || paused) return;
+    left--;
+    if(left<=0){ nextPhase(); }
+    updateUI();
+  }
+
+  function start(){
+    if(!playedOnce){ // first start
+      seconds = +sec.value; rounds = +reps.value;
+      left = seconds; currentRound = 1; phaseIndex = 0;
+      playedOnce = true;
+    }
+    running = true; paused = false;
+  }
+
+  function pause(){ paused = true; running = false; }
+  function stop(){
+    running = false; paused = false; playedOnce = false;
+    bar.style.width = '100%';
+    cue.textContent = 'Done';
+  }
+  function reset(){
+    running = false; paused = false; playedOnce = false;
+    seconds = +sec.value; rounds = +reps.value;
+    left = seconds; currentRound = 1; phaseIndex = 0;
+    bar.style.width = '0%';
+    updateUI();
+  }
+
+  sec.addEventListener('input', ()=>{ secVal.textContent = sec.value+'s'; if(!running && !paused){ reset(); } });
+  reps.addEventListener('input', ()=>{ repsVal.textContent = reps.value; if(!running && !paused){ reset(); } });
+
+  startBtn.addEventListener('click', ()=> start());
+  pauseBtn.addEventListener('click', ()=> pause());
+  resetBtn.addEventListener('click', ()=> reset());
+  beepBtn.addEventListener('click', ()=>{
+    soundOn = !soundOn;
+    beepBtn.textContent = 'Sound: ' + (soundOn? 'On':'Off');
+  });
+
+  // main loop (1s)
+  setInterval(tick, 1000);
+  // initial state
+  reset();
+})();
+</script>
+</body>
+</html>
